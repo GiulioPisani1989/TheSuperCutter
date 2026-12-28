@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>G-code viewer · TheSuperCutter</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<style>
+ body{overflow:hidden}.vw{display:grid;grid-template-columns:330px 1fr;height:100vh}
+ .vw .panel{padding:16px}.ty{display:flex;align-items:center;gap:10px;background:var(--bg3);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:6px 0;cursor:pointer;user-select:none}
+ .ty.off{opacity:.4}.ty input{display:none}.sw{width:26px;height:4px;border-radius:2px;flex:none}
+ .ty .nm{flex:1}.ty small{color:var(--mut);text-align:right;line-height:1.2}
+ .ramp{height:12px;border-radius:6px;margin:6px 0 2px;background:linear-gradient(90deg,#782808,#ff6414,#fff0aa)}
+ .scale{display:flex;justify-content:space-between;font-size:11px;color:var(--mut)}
+ .hdrrow{display:flex;gap:8px;align-items:center}.hdrrow select{flex:1;margin:0}
+ #cv{width:100%;height:100%;border:0;border-radius:0}
+ .vw .view{padding:0}.hud{position:absolute;left:14px;bottom:12px}
+ .dual{position:relative;height:26px}.dual input{position:absolute;left:0;width:100%;pointer-events:none;background:none;margin:0}
+ .dual input::-webkit-slider-thumb{pointer-events:auto}.dual input::-moz-range-thumb{pointer-events:auto}
+</style>
+</head>
+<body>
+<div class="vw">
+  <aside class="panel">
+    <h2>G-code viewer</h2>
+    <div class="hdrrow"><select id="file"></select></div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="dl">Download .nc</button><button class="btn ghost" id="dlall">Download all</button></div>
+    <h3>Line types</h3>
+    <label class="ty" data-t="line"><input type="checkbox" checked><span class="sw" style="background:#ff7a2f"></span><span class="nm">Laser on · straight</span><small></small></label>
+    <label class="ty" data-t="arc"><input type="checkbox" checked><span class="sw" style="background:#ffc14d"></span><span class="nm">Laser on · arcs</span><small></small></label>
+    <label class="ty" data-t="idle"><input type="checkbox" checked><span class="sw" style="background:#4a90e2"></span><span class="nm">Tool inactive (feed, laser off)</span><small></small></label>
+    <label class="ty" data-t="rapid"><input type="checkbox" checked><span class="sw" style="background:#7d8597"></span><span class="nm">Rapid moves (G0)</span><small></small></label>
+    <h3>Power</h3>
+    <div class="ramp"></div><div class="scale"><span id="pLo">S0</span><span>brighter = more power</span><span id="pHi">S0</span></div>
+    <label>Show power range <output id="pRange"></output>
+      <div class="dual"><input id="rMin" type="range" min="0" max="1000" value="0"><input id="rMax" type="range" min="0" max="1000" value="1000"></div></label>
+    <h3>Playback</h3>
+    <label>Progress <output id="prog">100 %</output><input id="progress" type="range" min="0" max="1000" value="1000"></label>
+    <label class="chk"><input id="glow" type="checkbox" checked> Glow</label>
+    <div class="chips" id="stats" style="margin-top:10px"></div>
+    <p class="muted">Wheel = zoom · drag = pan · double-click = fit</p>
+  </aside>
+  <section class="view"><div class="muted hud" id="hud"></div><canvas id="cv"></canvas>
+    <div id="wait" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mut)">Loading…</div></section>
+</div>
+<script src="view.js"></script>
+<script src="gcodeparse.js"></script>
+<script src="viewer.js"></script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+  "name": "supercutter",
+  "version": "1.0.0",
+  "description": "Laser-cut boxes, sliceforms, wooden minis, engravings and SVG cuts: G-code and previews, from Claude or from a local GUI.",
+  "author": { "name": "GiulioPisani1989" },
+  "repository": "https://github.com/GiulioPisani1989/TheSuperCutter",
+  "license": "PolyForm-Noncommercial-1.0.0"
+}

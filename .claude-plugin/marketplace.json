@@ -1,0 +1,7 @@
+{
+  "name": "thesupercutter",
+  "owner": { "name": "GiulioPisani1989" },
+  "plugins": [
+    { "name": "supercutter", "source": "./", "description": "Laser cutting G-code and previews, from Claude or from a local GUI." }
+  ]
+}

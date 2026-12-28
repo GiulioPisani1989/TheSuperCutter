@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TheSuperCutter</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23ff5a1f'/><path d='M16 4v24M4 16h24' stroke='white' stroke-width='2'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <nav class="side">
+    <div class="brand"><span class="beam"></span>The<b>Super</b>Cutter</div>
+    <button data-tab="shapes" class="on"><i>✂</i>Cut shapes</button>
+    <button data-tab="engrave"><i>◐</i>Engrave image</button>
+    <button data-tab="minis"><i>♞</i>Minis Maker</button>
+    <button data-tab="box"><i>▣</i>Box Maker</button>
+    <button data-tab="slice"><i>◫</i>3D Sliceform</button>
+    <button data-tab="vector"><i>✎</i>Vectorize</button>
+    <button data-tab="layout"><i>▦</i>Layout <em id="partCount">0</em></button>
+    <button data-tab="tools"><i>⚙</i>G-code tools</button>
+    <div class="grow"></div>
+    <div class="hint">Everything runs locally.<br>Drop files anywhere on a drop zone.</div>
+  </nav>
+
+  <!-- ═════════ CUT SHAPES ═════════ -->
+  <main id="tab-shapes" class="tab on">
+    <section class="panel">
+      <h2>Cut shapes</h2>
+      <div id="mat_shapes"></div>
+      <div class="seg" id="shapeKind">
+        <button data-k="rect" class="on">Rectangle</button><button data-k="circle">Circle</button><button data-k="polygon">Polygon</button>
+      </div>
+      <div class="grid2" id="shapeFields">
+        <div data-for="rect"><label>Width mm<input id="s_w" type="number" value="50"></label></div>
+        <div data-for="rect"><label>Height mm<input id="s_h" type="number" value="30"></label></div>
+        <div data-for="rect"><label>X offset<input id="s_x" type="number" value="0"></label></div>
+        <div data-for="rect"><label>Y offset<input id="s_y" type="number" value="0"></label></div>
+        <div data-for="rect"><label>Corner radius<input id="s_r" type="number" value="0" min="0"></label></div>
+        <div data-for="circle" hidden><label>Centre X<input id="s_cx" type="number" value="25"></label></div>
+        <div data-for="circle" hidden><label>Centre Y<input id="s_cy" type="number" value="25"></label></div>
+        <div data-for="circle" hidden><label>Diameter<input id="s_d" type="number" value="40"></label></div>
+        <div data-for="polygon" hidden class="span2"><label>Points (x, y per line) — or click the preview
+          <textarea id="s_pts" rows="6">0,0
+40,0
+40,25
+15,40</textarea></label></div>
+        <div data-for="polygon" hidden><label>Corner radius<input id="s_pr" type="number" value="4" min="0"></label></div>
+        <div data-for="polygon" hidden><label class="chk"><input id="s_closed" type="checkbox" checked> Close shape</label></div>
+      </div>
+      <h3>Laser</h3>
+      <div class="grid3">
+        <label>Feed mm/min<input id="s_f" type="number" value="65"></label>
+        <label>Power S<input id="s_p" type="number" value="1000"></label>
+        <label>Passes<input id="s_pa" type="number" value="2" min="1"></label>
+      </div>
+      <div class="row"><button class="btn" id="s_dl">Preview &amp; download .nc</button><button class="btn ghost" id="s_send">Send to Layout</button></div>
+    </section>
+    <section class="view"><canvas id="cv_shapes"></canvas><div class="chips" id="st_shapes"></div></section>
+  </main>
+
+  <!-- ═════════ ENGRAVE ═════════ -->
+  <main id="tab-engrave" class="tab">
+    <section class="panel">
+      <h2>Engrave image</h2>
+      <div id="mat_engrave"></div>
+      <div class="drop" id="dz_img"><b>Drop an image</b> or click to browse<input type="file" accept="image/*"></div>
+      <div class="grid3">
+        <label>Width mm<input id="e_w" type="number" value="100"></label>
+        <label>Height mm<input id="e_h" type="number" value=""></label>
+        <label class="chk"><input id="e_aspect" type="checkbox" checked> Keep ratio</label>
+      </div>
+      <label>Brightness <output id="o_b">100</output>%<input id="e_b" type="range" min="0" max="250" value="100"></label>
+      <label>Contrast <output id="o_c">100</output>%<input id="e_c" type="range" min="0" max="250" value="100"></label>
+      <label>Gamma <output id="o_g">1.0</output><input id="e_g" type="range" min="0.3" max="3" step="0.05" value="1"></label>
+      <h3>Laser</h3>
+      <div class="grid3">
+        <label>Min power<input id="e_pmin" type="number" value="0"></label>
+        <label>Max power<input id="e_pmax" type="number" value="190"></label>
+        <label>Feed<input id="e_f" type="number" value="2200"></label>
+        <label>Line gap mm<input id="e_ls" type="number" value="0.2" step="0.05" min="0.02"></label>
+        <label>Passes<input id="e_pa" type="number" value="1" min="1"></label>
+        <label>X / Y offset<span class="two"><input id="e_x" type="number" value="0"><input id="e_y" type="number" value="0"></span></label>
+      </div>
+      <div class="grid2">
+        <label>Direction<select id="e_dir"><option>horizontal</option><option>vertical</option><option>horizontal/vertical</option></select></label>
+        <div><label class="chk"><input id="e_inv" type="checkbox"> Invert power</label>
+        <label class="chk"><input id="e_bi" type="checkbox" checked> Bidirectional (faster)</label></div>
+      </div>
+      <div class="row"><button class="btn" id="e_go">Generate G-code</button><button class="btn ghost" id="e_dl" disabled>Preview &amp; download .nc</button><button class="btn ghost" id="e_send" disabled>Send to Layout</button></div>
+    </section>
+    <section class="view"><div class="imgview" id="e_view"><span class="empty">Load an image to see the laser power map</span></div><div class="chips" id="st_engrave"></div></section>
+  </main>
+
+  <!-- ═════════ MINIS MAKER ═════════ -->
+  <main id="tab-minis" class="tab">
+    <section class="panel">
+      <h2>Minis Maker</h2>
+      <p class="muted">Dark figure on a light background → engraved wooden mini with ONE cut outline and a tab that plugs into a round token base.</p>
+      <div class="drop" id="dz_minis"><b>Drop figure images</b> (several at once)<input type="file" accept="image/*" multiple></div>
+      <div id="miniList" class="list"></div>
+      <div class="grid3">
+        <label>Figure height mm<input id="m_h" type="number" value="50" min="5"></label>
+        <label>Cut offset mm<input id="m_off" type="number" value="5" min="0" step="0.5"></label>
+        <label>Threshold<input id="m_thr" type="number" value="128" min="1" max="254"></label>
+        <label>Wood thickness<input id="m_th" type="number" value="4" step="0.1"></label>
+        <label>Tab width mm<input id="m_tw" type="number" value="7" step="0.5"></label>
+        <label>Tab length mm<input id="m_tl" type="number" value="4" step="0.5"></label>
+        <label>Base Ø mm (1 in)<input id="m_bd" type="number" value="25.4" step="0.1"></label>
+        <label>Slot clearance<input id="m_cl" type="number" value="0" step="0.05" min="0"></label>
+      </div>
+      <h3>Engrave (the figure)</h3>
+      <div id="mat_minis_e"></div>
+      <div class="grid3">
+        <label>Min power<input id="m_pmin" type="number" value="0"></label>
+        <label>Max power<input id="m_pmax" type="number" value="190"></label>
+        <label>Feed<input id="m_ef" type="number" value="2200"></label>
+        <label>Line gap mm<input id="m_ls" type="number" value="0.2" step="0.05" min="0.02"></label>
+        <label>Passes<input id="m_epa" type="number" value="1" min="1"></label>
+      </div>
+      <h3>Cut (outline + base)</h3>
+      <div id="mat_minis_c"></div>
+      <div class="grid3">
+        <label>Feed mm/min<input id="m_cf" type="number" value="65"></label>
+        <label>Power S<input id="m_cp" type="number" value="1000"></label>
+        <label>Passes<input id="m_cpa" type="number" value="2" min="1"></label>
+      </div>
+      <div class="row"><button class="btn" id="m_go">Generate G-code</button><button class="btn ghost" id="m_dl" disabled>Preview &amp; download</button><button class="btn ghost" id="m_send" disabled>Send to Layout</button></div>
+    </section>
+    <section class="view"><div class="imgview" id="m_view"><span class="empty">Drop a figure to see the cut outline and the base</span></div><div class="chips" id="st_minis"></div></section>
+  </main>
+
+  <!-- ═════════ BOX MAKER ═════════ -->
+  <main id="tab-box" class="tab">
+    <section class="panel">
+      <h2>Box Maker</h2>
+      <p class="muted">Finger-jointed wooden box (outside dimensions). Optionally engrave an image on any face: pictures are always upright and not mirrored, seen from outside.</p>
+      <div class="grid3">
+        <label>Width mm (X)<input id="bx_w" type="number" value="100" min="10"></label>
+        <label>Depth mm (Y)<input id="bx_d" type="number" value="80" min="10"></label>
+        <label>Height mm (Z)<input id="bx_h" type="number" value="60" min="10"></label>
+        <label>Wood thickness<input id="bx_t" type="number" value="3" step="0.1" min="0.5"></label>
+        <label>Kerf mm<input id="bx_k" type="number" value="0.15" step="0.01" min="0"></label>
+        <label>Finger width<input id="bx_f" type="number" value="9" step="0.5" min="2"></label>
+        <label>Lid<select id="bx_lid"><option value="open">open top</option><option value="flat">loose flat lid</option><option value="closed">glued top (finger joints)</option></select></label>
+        <label>Sheet width<input id="bx_sw" type="number" value="600"></label>
+        <label>Sheet height<input id="bx_sh" type="number" value="400"></label>
+      </div>
+      <h3>Images on the faces</h3>
+      <div class="list" id="bx_faces">
+        <div class="item bx-face" data-face="front"><b style="width:62px">Front</b>
+          <div class="drop bx-drop" style="padding:4px 8px;flex:1;min-height:0;min-width:130px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span class="bx-name muted">drop image…</span><input type="file" accept="image/*"></div>
+          <input class="bx-scale" type="number" value="100" min="5" max="100" step="5" title="Size % of the free area" style="width:56px">%
+          <select class="bx-rot" title="Rotate image" style="min-width:64px"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select>
+          <button class="bx-rm" title="Remove image">✕</button></div>
+        <div class="item bx-face" data-face="back"><b style="width:62px">Back</b>
+          <div class="drop bx-drop" style="padding:4px 8px;flex:1;min-height:0;min-width:130px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span class="bx-name muted">drop image…</span><input type="file" accept="image/*"></div>
+          <input class="bx-scale" type="number" value="100" min="5" max="100" step="5" title="Size % of the free area" style="width:56px">%
+          <select class="bx-rot" title="Rotate image" style="min-width:64px"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select>
+          <button class="bx-rm" title="Remove image">✕</button></div>
+        <div class="item bx-face" data-face="left"><b style="width:62px">Left</b>
+          <div class="drop bx-drop" style="padding:4px 8px;flex:1;min-height:0;min-width:130px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span class="bx-name muted">drop image…</span><input type="file" accept="image/*"></div>
+          <input class="bx-scale" type="number" value="100" min="5" max="100" step="5" title="Size % of the free area" style="width:56px">%
+          <select class="bx-rot" title="Rotate image" style="min-width:64px"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select>
+          <button class="bx-rm" title="Remove image">✕</button></div>
+        <div class="item bx-face" data-face="right"><b style="width:62px">Right</b>
+          <div class="drop bx-drop" style="padding:4px 8px;flex:1;min-height:0;min-width:130px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span class="bx-name muted">drop image…</span><input type="file" accept="image/*"></div>
+          <input class="bx-scale" type="number" value="100" min="5" max="100" step="5" title="Size % of the free area" style="width:56px">%
+          <select class="bx-rot" title="Rotate image" style="min-width:64px"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select>
+          <button class="bx-rm" title="Remove image">✕</button></div>
+        <div class="item bx-face" data-face="top"><b style="width:62px">Top / lid</b>
+          <div class="drop bx-drop" style="padding:4px 8px;flex:1;min-height:0;min-width:130px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span class="bx-name muted">drop image…</span><input type="file" accept="image/*"></div>
+          <input class="bx-scale" type="number" value="100" min="5" max="100" step="5" title="Size % of the free area" style="width:56px">%
+          <select class="bx-rot" title="Rotate image" style="min-width:64px"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select>
+          <button class="bx-rm" title="Remove image">✕</button></div>
+        <div class="item bx-face" data-face="bottom"><b style="width:62px">Bottom</b>
+          <div class="drop bx-drop" style="padding:4px 8px;flex:1;min-height:0;min-width:130px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span class="bx-name muted">drop image…</span><input type="file" accept="image/*"></div>
+          <input class="bx-scale" type="number" value="100" min="5" max="100" step="5" title="Size % of the free area" style="width:56px">%
+          <select class="bx-rot" title="Rotate image" style="min-width:64px"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select>
+          <button class="bx-rm" title="Remove image">✕</button></div>
+      </div>
+      <h3>Engrave (images)</h3>
+      <div id="mat_bx_e"></div>
+      <div class="grid3">
+        <label>Min power<input id="bx_pmin" type="number" value="0"></label>
+        <label>Max power<input id="bx_pmax" type="number" value="190"></label>
+        <label>Feed<input id="bx_ef" type="number" value="2200"></label>
+        <label>Line gap mm<input id="bx_ls" type="number" value="0.2" step="0.05" min="0.02"></label>
+        <label>Passes<input id="bx_epa" type="number" value="1" min="1"></label>
+      </div>
+      <h3>Cut</h3>
+      <div id="mat_bx_c"></div>
+      <div class="grid3">
+        <label>Power S<input id="bx_cp" type="number" value="729"></label>
+        <label>Feed mm/min<input id="bx_cf" type="number" value="110"></label>
+        <label>Passes<input id="bx_cpa" type="number" value="3" min="1"></label>
+      </div>
+      <div class="row"><button class="btn" id="bx_go">Generate G-code</button><button class="btn ghost" id="bx_dl" disabled>Preview &amp; download</button><button class="btn ghost" id="bx_send" disabled>Send to Layout</button></div>
+    </section>
+    <section class="view"><div class="seg" id="bx_mode"><button data-v="3d" class="on">3D assembled</button><button data-v="flat">Cutting layout</button></div><div class="seg" id="bx_nav" hidden></div><div class="imgview" id="bx_3d"></div><div class="imgview" id="bx_flat" style="display:none"><span class="empty">Layout preview of the box panels</span></div><div class="chips" id="st_box"></div></section>
+  </main>
+
+  <!-- ═════════ 3D SLICEFORM ═════════ -->
+  <main id="tab-slice" class="tab">
+    <section class="panel">
+      <h2>3D Sliceform</h2>
+      <p class="muted">3D model (STL / OBJ) → interlocking laser-cut wooden skeleton: numbered pieces nested on sheets, plus an assembly guide and a slot test comb.</p>
+      <div class="drop" id="dz_slice"><b>Drop a 3D model</b> (.stl or .obj)<input type="file" accept=".stl,.obj"></div>
+      <div id="sl_name" class="muted"></div>
+      <div class="grid3">
+        <label>Final size mm<input id="sl_size" type="number" value="100" min="1"></label>
+        <label>Size along<select id="sl_axis"><option value="max">longest side</option><option value="x">X</option><option value="y">Y</option><option value="z">Z (height)</option></select></label>
+        <label>Slice pitch mm<input id="sl_pitch" type="number" value="12" min="1" step="0.5"></label>
+        <label>Wood thickness<input id="sl_th" type="number" value="3" step="0.1" min="0.1"></label>
+        <label>Kerf mm<input id="sl_kerf" type="number" value="0.15" step="0.01" min="0"></label>
+        <label>Slot adjust mm<input id="sl_adj" type="number" value="0" step="0.05"></label>
+        <label>Sheet width<input id="sl_sw" type="number" value="600"></label>
+        <label>Sheet height<input id="sl_sh" type="number" value="400"></label>
+        <label>Gap between pieces<input id="sl_gap" type="number" value="2" step="0.5" min="0"></label>
+        <label>Fragile parts<select id="sl_frag"><option value="thicken">thicken</option><option value="warn">warn only</option><option value="drop">drop</option></select></label>
+      </div>
+      <h3>Engrave (piece numbers)</h3>
+      <div id="mat_sl_e"></div>
+      <div class="grid3">
+        <label>Power S<input id="sl_ep" type="number" value="190"></label>
+        <label>Feed<input id="sl_ef" type="number" value="2200"></label>
+        <label>Passes<input id="sl_epa" type="number" value="1" min="1"></label>
+      </div>
+      <h3>Cut</h3>
+      <div id="mat_sl_c"></div>
+      <div class="grid3">
+        <label>Power S<input id="sl_cp" type="number" value="729"></label>
+        <label>Feed mm/min<input id="sl_cf" type="number" value="110"></label>
+        <label>Passes<input id="sl_cpa" type="number" value="3" min="1"></label>
+      </div>
+      <div class="row"><button class="btn" id="sl_go">Generate</button><button class="btn ghost" id="sl_dl" disabled>Preview &amp; download</button><button class="btn ghost" id="sl_send" disabled>Send to Layout</button></div>
+    </section>
+    <section class="view">
+      <div class="seg" id="sl_seg"><button data-v="3d" class="on">3D assembled</button><button data-v="assembly">Assembly guide</button><button data-v="sheet">Sheets</button><button data-v="pieces">Pieces</button><button data-v="test">Slot test</button></div>
+      <div class="imgview" id="sl_3d"></div><div class="imgview" id="sl_view" style="display:none"><span class="empty">Drop a model and press Generate</span></div>
+      <div class="chips" id="st_slice"></div>
+    </section>
+  </main>
+
+  <!-- ═════════ VECTORIZE ═════════ -->
+  <main id="tab-vector" class="tab">
+    <section class="panel">
+      <h2>Image → SVG</h2>
+      <div class="drop" id="dz_vimg"><b>Drop a picture</b> to trace<input type="file" accept="image/*"></div>
+      <div class="grid2">
+        <label>Threshold <output id="o_vt">128</output><input id="v_t" type="range" min="0" max="255" value="128"></label>
+        <label>Detail <output id="o_vd">0.30</output><input id="v_d" type="range" min="0" max="1" step="0.05" value="0.3"></label>
+        <label>Blur px<input id="v_bl" type="number" value="3" min="1"></label>
+        <label>Min area px²<input id="v_ma" type="number" value="20"></label>
+        <label class="chk"><input id="v_holes" type="checkbox" checked> Keep holes</label>
+        <label class="chk"><input id="v_inv" type="checkbox"> Trace light areas</label>
+      </div>
+      <div class="row"><button class="btn ghost" id="v_dl" disabled>Download SVG</button><button class="btn ghost" id="v_use" disabled>Convert to G-code →</button></div>
+      <hr>
+      <h2>SVG → G-code</h2>
+      <div id="mat_svg"></div>
+      <div class="drop" id="dz_svg"><b>Drop SVG files</b> (multiple, any folder)<input type="file" accept=".svg" multiple></div>
+      <div class="grid3">
+        <label>Width mm<input id="g_w" type="number" value="100"></label>
+        <label>Height mm (auto)<input id="g_h" type="number" value=""></label>
+        <label>Passes<input id="g_pa" type="number" value="1" min="1"></label>
+        <label>Power S<input id="g_p" type="number" value="1000"></label>
+        <label>Feed<input id="g_f" type="number" value="1900"></label>
+        <label>Curve pts<input id="g_bz" type="number" value="20" min="2"></label>
+      </div>
+      <div class="grid2"><label class="chk"><input id="g_flip" type="checkbox" checked> Flip Y (machine Y points up)</label>
+      <label class="chk"><input id="g_opt" type="checkbox" checked> Optimise path order</label></div>
+      <div id="svgList" class="list"></div>
+      <div class="row"><button class="btn" id="g_go">Convert &amp; preview</button><button class="btn ghost" id="g_send" disabled>Send all to Layout</button></div>
+    </section>
+    <section class="view"><div class="imgview" id="v_view"><span class="empty">SVG trace preview</span></div>
+      <canvas id="cv_vec" hidden></canvas><div class="chips" id="st_vec"></div></section>
+  </main>
+
+  <!-- ═════════ LAYOUT ═════════ -->
+  <main id="tab-layout" class="tab">
+    <section class="panel">
+      <h2>Layout</h2>
+      <div class="drop" id="dz_parts"><b>Drop G-code files or whole folders</b><br><small>Add from as many folders as you like — click either button repeatedly</small>
+        <div class="row c"><button class="btn small" id="p_files">Add files…</button><button class="btn small" id="p_folder">Add folder…</button></div>
+        <input type="file" id="in_files" accept=".nc,.gcode,.ngc,.tap,.txt,.gc,.cnc" multiple hidden>
+        <input type="file" id="in_folder" webkitdirectory multiple hidden></div>
+      <div id="partList" class="list parts"></div>
+      <div class="seg" id="modeSeg"><button data-m="nest" class="on">Auto-nest on board</button><button data-m="concat">Concatenate</button></div>
+      <div id="m_nest">
+        <div class="grid2"><label>Board width mm<input id="n_w" type="number" value="300"></label><label>Board height mm<input id="n_h" type="number" value="200"></label>
+        <label>Edge margin<input id="n_m" type="number" value="5" min="0"></label><label>Gap between parts<input id="n_g" type="number" value="3" min="0"></label></div>
+        <label class="chk"><input id="n_rot" type="checkbox" checked> Allow 90° rotation</label>
+      </div>
+      <div id="m_concat" hidden>
+        <div class="grid2"><label>Start X<input id="c_sx" type="number" value="0"></label><label>Start Y<input id="c_sy" type="number" value="0"></label>
+        <label>Step X per file<input id="c_x" type="number" value="0"></label><label>Step Y per file<input id="c_y" type="number" value="0"></label>
+        <label>Auto step<select id="c_auto"><option value="">fixed step</option><option value="x">part width + gap (→ X)</option><option value="y">part height + gap (↑ Y)</option></select></label>
+        <label>Gap<input id="c_gap" type="number" value="5"></label></div>
+      </div>
+      <div class="row"><button class="btn" id="l_go">Build job</button><button class="btn ghost" id="l_clear">Clear parts</button></div>
+    </section>
+    <section class="view"><div class="tabsrow" id="sheetTabs"></div><canvas id="cv_layout"></canvas><div class="chips" id="st_layout"></div>
+      <div class="row pad"><button class="btn" id="l_dl" disabled>Preview &amp; download sheet</button><button class="btn ghost" id="l_dlall" disabled>Preview all sheets</button></div></section>
+  </main>
+
+  <!-- ═════════ TOOLS ═════════ -->
+  <main id="tab-tools" class="tab">
+    <section class="panel">
+      <h2>Batch modify</h2>
+      <div class="drop" id="dz_mod"><b>Drop .nc files</b> (any folders)<input type="file" multiple></div>
+      <div class="grid2"><label>Set feed F (blank = keep)<input id="t_f" type="number" value="2200"></label>
+      <label>Power multiplier<input id="t_m" type="number" value="1" step="0.05"></label></div>
+      <div id="modList" class="list"></div>
+      <div class="row"><button class="btn" id="t_go">Modify &amp; preview</button></div>
+      <p class="muted">Comments are never touched. Files are returned as downloads — originals stay as they are.</p>
+    </section>
+    <section class="view"><canvas id="cv_tools"></canvas><div class="chips" id="st_tools"></div></section>
+  </main>
+</div>
+<div id="toast"></div>
+<script src="view.js"></script>
+<script src="view3d.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
