@@ -47,6 +47,20 @@ const statChips = (el, s, extra = []) => chips(el, [
   ["cut", `${Math.round(s.cut_length)} mm`], ["time", "≈ " + mins(s.minutes)], ["lines", s.lines.toLocaleString()],
   ...extra, ...(s.warnings || []).map(w => ["⚠", w, "warn"])]);
 
+// G-code goes stale as soon as a value changes: its buttons switch off until it is generated again.
+// `when` limits which fields count. `run` drops a result whose values changed while it was being generated.
+function resultGuard(panel, buttons, when = () => true) {
+  let rev = 0;
+  const enable = on => buttons.forEach(b => { $(b).disabled = !on; });
+  const touch = () => { rev++; enable(false); };
+  $(panel).addEventListener("input", e => { if (!e.target.closest(".mat") && when(e.target)) touch(); });
+  return { touch, run: async job => {
+    touch(); const at = rev, r = await job();
+    if (at === rev) enable(true); else toast("A value changed while generating: generate again", true);
+    return r;
+  } };
+}
+
 async function collectDrop(dt) {
   const entries = [...(dt.items || [])].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
   if (!entries.length) return [...dt.files];
@@ -100,6 +114,7 @@ const views = {};
 // ── parts library (shared) ──────────────────────────────────────────────────
 const parts = [];
 let selPart = null;
+const layoutOut = resultGuard("#tab-layout .panel", ["#l_dl", "#l_dlall"]);
 const badge = () => { const e = $("#partCount"); e.textContent = parts.length; e.style.display = parts.length ? "block" : "none"; };
 const addParts = guard(async list => {
   const gc = list.filter(f => GC_EXT.test(f.name));
@@ -112,7 +127,7 @@ const addParts = guard(async list => {
     if (!r.bbox) { toast(`${r.name}: no cutting moves found, skipped`, true); return; }
     parts.push({ id: crypto.randomUUID(), name: r.name, text: files[i].text, qty: 1, info: r });
   });
-  badge(); renderParts(); toast(`${res.files.length} file(s) added`);
+  layoutOut.touch(); badge(); renderParts(); toast(`${res.files.length} file(s) added`);
 });
 const sendToLayout = (items) => addParts(items.map(i => ({ name: i.name, name_: i.name, text_: i.gcode ?? i.text })));
 function renderParts() {
@@ -129,7 +144,7 @@ function renderParts() {
     else if (g("dn") !== null && g("dn") < parts.length - 1) [parts[g("dn") + 1], parts[g("dn")]] = [parts[g("dn")], parts[g("dn") + 1]];
     else if (t.closest(".nm")) { selPart = parts[+t.closest(".item").dataset.i].id; previewPart(); }
     else return;
-    badge(); renderParts();
+    layoutOut.touch(); badge(); renderParts();
   };
   box.onchange = e => { if (e.target.dataset.q !== undefined) parts[+e.target.dataset.q].qty = Math.max(1, parseInt(e.target.value) || 1); };
 }
@@ -143,8 +158,8 @@ makeDrop($("#dz_parts"), addParts, $("#in_files"));
 $("#p_files").onclick = () => $("#in_files").click();
 $("#p_folder").onclick = () => $("#in_folder").click();
 $("#in_folder").addEventListener("change", e => { addParts([...e.target.files]); e.target.value = ""; });
-$("#l_clear").onclick = () => { parts.length = 0; selPart = null; badge(); renderParts(); };
-segs("#modeSeg", b => { $("#m_nest").hidden = b.dataset.m !== "nest"; $("#m_concat").hidden = b.dataset.m !== "concat"; });
+$("#l_clear").onclick = () => { layoutOut.touch(); parts.length = 0; selPart = null; badge(); renderParts(); };
+segs("#modeSeg", b => { layoutOut.touch(); $("#m_nest").hidden = b.dataset.m !== "nest"; $("#m_concat").hidden = b.dataset.m !== "concat"; });
 
 // ── layout view ─────────────────────────────────────────────────────────────
 const layoutState = { sheets: null, cur: 0, bed: null, partTp: null };
@@ -182,14 +197,14 @@ $("#l_go").onclick = guard(async () => {
   if (!parts.length) return toast("Add some G-code parts first", true);
   const files = parts.map(p => ({ name: p.name.split("/").pop(), text: p.text, qty: p.qty }));
   const nest = $("#modeSeg .on").dataset.m === "nest";
-  const res = nest
-    ? await api("/api/layout/nest", { files, bed_w: num("n_w"), bed_h: num("n_h"), margin: num("n_m"), gap: num("n_g"), rotate: chk("n_rot") })
-    : await api("/api/layout/concat", { files, start_x: num("c_sx"), start_y: num("c_sy"), step_x: num("c_x"), step_y: num("c_y"), auto_step: $("#c_auto").value, gap: num("c_gap") });
+  const res = await layoutOut.run(() => nest
+    ? api("/api/layout/nest", { files, bed_w: num("n_w"), bed_h: num("n_h"), margin: num("n_m"), gap: num("n_g"), rotate: chk("n_rot") })
+    : api("/api/layout/concat", { files, start_x: num("c_sx"), start_y: num("c_sy"), step_x: num("c_x"), step_y: num("c_y"), auto_step: $("#c_auto").value, gap: num("c_gap") }));
+  if (!res.sheets.length) layoutOut.touch();
   if (!res.sheets.length) throw new Error("Nothing could be placed on the board");
   Object.assign(layoutState, { sheets: res.sheets, unplaced: res.unplaced, bed: nest ? res.bed : null, partTp: null });
   $("#sheetTabs").innerHTML = res.sheets.length > 1 ? res.sheets.map((s, i) => `<button>Sheet ${i + 1}</button>`).join("") : "";
   $$("#sheetTabs button").forEach((b, i) => b.onclick = () => showSheet(i));
-  $("#l_dl").disabled = $("#l_dlall").disabled = false;
   showSheet(0);
   if (res.unplaced.length) toast(`${res.unplaced.length} part(s) did not fit the board`, true);
 });
@@ -198,17 +213,24 @@ $("#l_dlall").onclick = () => layoutState.sheets && openViewer(layoutState.sheet
 
 // ── cut shapes ──────────────────────────────────────────────────────────────
 let shapeKind = "rect", shapeRes = null;
+const shapeOut = resultGuard("#tab-shapes .panel", ["#s_dl", "#s_send"]);
 views.shapes = toolpathView("cv_shapes");
 segs("#shapeKind", b => { shapeKind = b.dataset.k; $$("#shapeFields [data-for]").forEach(d => d.hidden = d.dataset.for !== shapeKind); genShape(); });
+let shapeSeq = 0;
+$("#tab-shapes .panel").addEventListener("input", () => { shapeSeq++; });     // answers already on their way are old
 const parsePts = () => $("#s_pts").value.split("\n").map(l => l.trim().split(/[\s,;]+/).map(parseFloat)).filter(p => p.length >= 2 && !p.some(isNaN));
 const genShape = guard(async function () {
   const common = { feed: num("s_f"), power: num("s_p"), passes: num("s_pa") };
   let res;
+  const kind = shapeKind;
+  shapeOut.touch(); const at = ++shapeSeq;
   try {
-    if (shapeKind === "rect") res = await api("/api/shape/rect", { ...common, width: num("s_w"), height: num("s_h"), x: num("s_x"), y: num("s_y"), corner: num("s_r") });
-    else if (shapeKind === "circle") res = await api("/api/shape/circle", { ...common, cx: num("s_cx"), cy: num("s_cy"), diameter: num("s_d") });
+    if (kind === "rect") res = await api("/api/shape/rect", { ...common, width: num("s_w"), height: num("s_h"), x: num("s_x"), y: num("s_y"), corner: num("s_r") });
+    else if (kind === "circle") res = await api("/api/shape/circle", { ...common, cx: num("s_cx"), cy: num("s_cy"), diameter: num("s_d") });
     else res = await api("/api/shape/polygon", { ...common, points: parsePts(), closed: chk("s_closed"), radius: num("s_pr") });
-  } catch (e) { shapeRes = null; chips($("#st_shapes"), [["⚠", e.message, "warn"]]); return; }
+  } catch (e) { if (at === shapeSeq) { shapeRes = null; chips($("#st_shapes"), [["⚠", e.message, "warn"]]); } return; }
+  if (at !== shapeSeq) return;                        // a newer request is on its way
+  $("#s_dl").disabled = $("#s_send").disabled = false;
   shapeRes = res; views.shapes.set(res.toolpath); statChips($("#st_shapes"), res.stats);
 });
 $("#tab-shapes .panel").addEventListener("input", debounce(genShape, 200));
@@ -221,6 +243,7 @@ $("#s_send").onclick = () => shapeRes && sendToLayout([shapeRes]);
 
 // ── engrave ─────────────────────────────────────────────────────────────────
 const eng = { id: null, aspect: 1, res: null };
+const engOut = resultGuard("#tab-engrave .panel", ["#e_dl", "#e_send"], t => t.id !== "e_aspect");
 const engParams = () => ({
   image_id: eng.id, width: num("e_w"), height: num("e_h"), brightness: num("e_b"), contrast: num("e_c"), gamma: num("e_g"),
   pmin: num("e_pmin"), pmax: num("e_pmax"), feed: num("e_f"), spacing: num("e_ls"), passes: num("e_pa"),
@@ -240,7 +263,7 @@ const engPreviewD = debounce(engPreview, 300);
 makeDrop($("#dz_img"), guard(async files => {
   const f = files.find(f => f.type.startsWith("image/")); if (!f) return toast("Not an image", true);
   const r = await uploadImage(f); Object.assign(eng, { id: r.image_id, aspect: r.px_width / r.px_height, name: r.name });
-  $("#e_w").value = 100; $("#e_h").value = (100 / eng.aspect).toFixed(2); $("#e_dl").disabled = $("#e_send").disabled = true;
+  $("#e_w").value = 100; $("#e_h").value = (100 / eng.aspect).toFixed(2); engOut.touch();
   engPreview();
 }));
 $("#e_w").addEventListener("input", () => { if (chk("e_aspect") && num("e_w")) $("#e_h").value = (num("e_w") / eng.aspect).toFixed(2); });
@@ -251,8 +274,8 @@ $("#e_go").onclick = guard(async () => {
   if (!eng.id) return toast("Load an image first", true);
   $("#e_go").textContent = "Generating…"; $("#e_go").disabled = true;
   try {
-    eng.res = await api("/api/engrave/generate", engParams()); eng.res.name = `${eng.name}_${eng.res.name}`;
-    statChips($("#st_engrave"), eng.res.stats); $("#e_dl").disabled = $("#e_send").disabled = false;
+    eng.res = await engOut.run(() => api("/api/engrave/generate", engParams())); eng.res.name = `${eng.name}_${eng.res.name}`;
+    statChips($("#st_engrave"), eng.res.stats);
   } finally { $("#e_go").textContent = "Generate G-code"; $("#e_go").disabled = false; }
 });
 $("#e_dl").onclick = () => eng.res && openViewer([eng.res]);
@@ -261,12 +284,17 @@ $("#e_send").onclick = () => eng.res && sendToLayout([eng.res]);
 // ── vectorize ───────────────────────────────────────────────────────────────
 const vec = { id: null, svg: null, name: "image" };
 const svgs = []; let svgSel = 0, svgResults = [];
+const traceOut = resultGuard("#tab-vector .panel", ["#v_dl", "#v_use"], t => /^v_/.test(t.id));
+const svgOut = resultGuard("#tab-vector .panel", ["#g_send"], t => /^g_/.test(t.id));
 views.vec = toolpathView("cv_vec");
 const showVec = mode => { $("#v_view").hidden = mode !== "img"; $("#cv_vec").hidden = mode !== "cv"; if (mode === "cv") views.vec.resize(); };
 const svgURL = t => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(t);
+let traceSeq = 0;
 const trace = guard(async () => {
   if (!vec.id) return;
+  const at = ++traceSeq;
   const r = await api("/api/vectorize/image", { image_id: vec.id, threshold: num("v_t"), detail: num("v_d"), blur: num("v_bl"), min_area: num("v_ma"), holes: chk("v_holes"), invert: chk("v_inv") });
+  if (at !== traceSeq) return;                        // a newer request is on its way
   vec.svg = r.svg; showVec("img"); $("#v_view").innerHTML = `<img src="${svgURL(r.svg)}">`;
   $("#v_dl").disabled = $("#v_use").disabled = false;
   chips($("#st_vec"), [["paths", (r.svg.match(/<path/g) || []).length]]);
@@ -274,22 +302,22 @@ const trace = guard(async () => {
 const traceD = debounce(trace, 300);
 makeDrop($("#dz_vimg"), guard(async files => {
   const f = files.find(f => f.type.startsWith("image/")); if (!f) return toast("Not an image", true);
-  const r = await uploadImage(f); vec.id = r.image_id; vec.name = r.name; trace();
+  const r = await uploadImage(f); vec.id = r.image_id; vec.name = r.name; traceOut.touch(); trace();
 }));
 [["v_t", "o_vt"], ["v_d", "o_vd"]].forEach(([a, o]) => $("#" + a).addEventListener("input", () => $("#" + o).textContent = $("#" + a).value));
-["v_t", "v_d", "v_bl", "v_ma", "v_holes", "v_inv"].forEach(id => $("#" + id).addEventListener("input", traceD));
+["v_t", "v_d", "v_bl", "v_ma", "v_holes", "v_inv"].forEach(id => $("#" + id).addEventListener("input", () => { traceSeq++; traceD(); }));
 $("#v_dl").onclick = () => vec.svg && download(vec.name + ".svg", vec.svg, "image/svg+xml");
 const addSvgs = guard(async files => {
   for (const f of files) if (/\.svg$/i.test(f.name)) svgs.push({ name: f.name, text: f.text_ ?? await readText(f) });
-  renderSvgs();
+  svgOut.touch(); renderSvgs();
 });
-$("#v_use").onclick = () => { svgs.push({ name: vec.name + ".svg", text: vec.svg }); renderSvgs(); toast("Added to SVG → G-code list"); };
+$("#v_use").onclick = () => { svgs.push({ name: vec.name + ".svg", text: vec.svg }); svgOut.touch(); renderSvgs(); toast("Added to SVG → G-code list"); };
 makeDrop($("#dz_svg"), addSvgs);
 function renderSvgs() {
   $("#svgList").innerHTML = svgs.map((s, i) => `<div class="item ${i === svgSel ? "sel" : ""}" data-i="${i}"><span class="nm">${s.name}</span><button data-rm="${i}">✕</button></div>`).join("");
   $("#svgList").onclick = e => {
     const i = +(e.target.dataset.rm ?? -1);
-    if (i >= 0) { svgs.splice(i, 1); svgSel = 0; svgResults = []; }
+    if (i >= 0) { svgs.splice(i, 1); svgSel = 0; svgResults = []; svgOut.touch(); }
     else if (e.target.closest(".item")) { svgSel = +e.target.closest(".item").dataset.i; showSvgResult(); }
     renderSvgs();
   };
@@ -304,8 +332,8 @@ $("#g_go").onclick = () => {
   openViewer(convertSvgs());
 };
 const convertSvgs = guard(async () => {
-  const r = await api("/api/svg/gcode", { files: svgs, width: num("g_w"), height: num("g_h"), passes: num("g_pa"), power: num("g_p"), feed: num("g_f"), bezier_points: num("g_bz"), flip_y: chk("g_flip"), optimize: chk("g_opt") });
-  svgResults = r.files; $("#g_send").disabled = false; showSvgResult();
+  const r = await svgOut.run(() => api("/api/svg/gcode", { files: svgs, width: num("g_w"), height: num("g_h"), passes: num("g_pa"), power: num("g_p"), feed: num("g_f"), bezier_points: num("g_bz"), flip_y: chk("g_flip"), optimize: chk("g_opt") }));
+  svgResults = r.files; showSvgResult();
   toast(`${r.files.length} G-code file(s) created`);
   return r.files;
 });
@@ -313,6 +341,7 @@ $("#g_send").onclick = () => svgResults.length && sendToLayout(svgResults);
 
 // ── minis maker ─────────────────────────────────────────────────────────────
 const minis = []; let miniSel = 0, miniRes = null;
+const miniOut = resultGuard("#tab-minis .panel", ["#m_dl", "#m_send"]);
 const miniGeom = () => ({ height: num("m_h"), offset: num("m_off"), threshold: num("m_thr"), thickness: num("m_th"), tab_w: num("m_tw"), tab_len: num("m_tl"), base_d: num("m_bd"), clearance: num("m_cl") });
 const miniPreview = guard(async () => {
   const m = minis[miniSel]; if (!m) return;
@@ -327,7 +356,7 @@ function renderMinis() {
   $("#miniList").innerHTML = minis.map((m, i) => `<div class="item ${i === miniSel ? "sel" : ""}" data-i="${i}"><span class="nm">${m.name}</span><button data-rm="${i}">✕</button></div>`).join("");
   $("#miniList").onclick = e => {
     const i = +(e.target.dataset.rm ?? -1);
-    if (i >= 0) { minis.splice(i, 1); miniSel = 0; if (!minis.length) $("#m_view").innerHTML = `<span class="empty">Drop a figure to see the cut outline and the base</span>`; }
+    if (i >= 0) { minis.splice(i, 1); miniSel = 0; miniOut.touch(); if (!minis.length) $("#m_view").innerHTML = `<span class="empty">Drop a figure to see the cut outline and the base</span>`; }
     else if (e.target.closest(".item")) miniSel = +e.target.closest(".item").dataset.i; else return;
     renderMinis(); miniPreview();
   };
@@ -335,17 +364,17 @@ function renderMinis() {
 makeDrop($("#dz_minis"), guard(async files => {
   const imgs = files.filter(f => f.type.startsWith("image/")); if (!imgs.length) return toast("Not an image", true);
   for (const f of imgs) { const r = await uploadImage(f); minis.push({ id: r.image_id, name: r.name }); }
-  miniSel = minis.length - imgs.length; renderMinis(); miniPreview();
+  miniSel = minis.length - imgs.length; miniOut.touch(); renderMinis(); miniPreview();
 }));
 $("#tab-minis .panel").addEventListener("input", e => { if (["m_h", "m_off", "m_thr", "m_th", "m_tw", "m_tl", "m_bd", "m_cl"].includes(e.target.id)) miniPreviewD(); });
 $("#m_go").onclick = guard(async () => {
   if (!minis.length) return toast("Add figure images first", true);
   $("#m_go").textContent = "Generating…"; $("#m_go").disabled = true;
   try {
-    const r = await api("/api/minis/generate", { ...miniGeom(), images: minis.map(m => ({ image_id: m.id, name: m.name })),
+    const r = await miniOut.run(() => api("/api/minis/generate", { ...miniGeom(), images: minis.map(m => ({ image_id: m.id, name: m.name })),
       pmin: num("m_pmin"), pmax: num("m_pmax"), e_feed: num("m_ef"), spacing: num("m_ls"), e_passes: num("m_epa"),
-      feed: num("m_cf"), power: num("m_cp"), passes: num("m_cpa") });
-    miniRes = r.files; $("#m_dl").disabled = $("#m_send").disabled = false;
+      feed: num("m_cf"), power: num("m_cp"), passes: num("m_cpa") }));
+    miniRes = r.files;
     toast(`${minis.length} mini(s) generated: ${r.files.length} G-code files`);
     r.warnings.forEach(w => toast(w, true));
   } finally { $("#m_go").textContent = "Generate G-code"; $("#m_go").disabled = false; }
@@ -355,7 +384,8 @@ $("#m_send").onclick = () => miniRes && sendToLayout(miniRes);
 
 // ── box maker ───────────────────────────────────────────────────────────────
 const boxImgs = {}; let boxRes = null, boxSheets = [], boxSel = 0, boxMode = "3d";
-let boxViewer = null;
+let boxViewer = null, boxSeq = 0;
+const boxOut = resultGuard("#tab-box .panel", ["#bx_dl", "#bx_send"]);
 function boxShow3d(mesh) { const first = !boxViewer; boxViewer = boxViewer || new Viewer3D($("#bx_3d")); if (mesh) boxViewer.set(mesh, !first); else boxViewer.draw(); }
 function boxApplyMode() {
   $("#bx_3d").style.display = boxMode === "3d" ? "" : "none"; $("#bx_flat").style.display = boxMode === "flat" ? "" : "none";
@@ -376,20 +406,22 @@ function showBox() {
 }
 const boxPreview = guard(async () => {
   let r;
+  const at = ++boxSeq;
   try { r = await api("/api/box/preview", boxParams()); }
-  catch (e) { chips($("#st_box"), [["⚠", e.message, "warn"]]); return; }
+  catch (e) { if (at === boxSeq) chips($("#st_box"), [["⚠", e.message, "warn"]]); return; }
+  if (at !== boxSeq) return;                          // a newer request is on its way
   boxSheets = r.sheets; boxShow3d(r.mesh); showBox();
-  chips($("#st_box"), [["sheets", boxSheets.length], ...r.warnings.map(w => ["⚠", w, "warn"])]);
-  boxRes = null; $("#bx_dl").disabled = $("#bx_send").disabled = true;
+  chips($("#st_box"), [["outside", r.outside.map(v => +v.toFixed(2)).join(" × ") + " mm" + (r.lid_adds ? ` (lid adds ${r.lid_adds})` : "")],
+    ["sheets", boxSheets.length], ...r.warnings.map(w => ["⚠", w, "warn"])]);
 });
 const boxPreviewD = debounce(boxPreview, 300);
 $$("#bx_faces .bx-face").forEach(row => {
   const face = row.dataset.face;
   makeDrop($(".bx-drop", row), guard(async files => {
     const f = files.find(f => f.type.startsWith("image/")); if (!f) return toast("Not an image", true);
-    const r = await uploadImage(f); boxImgs[face] = r.image_id; $(".bx-name", row).textContent = f.name; boxPreview();
+    const r = await uploadImage(f); boxImgs[face] = r.image_id; $(".bx-name", row).textContent = f.name; boxOut.touch(); boxPreview();
   }));
-  $(".bx-rm", row).onclick = () => { delete boxImgs[face]; $(".bx-name", row).textContent = "drop image…"; boxPreview(); };
+  $(".bx-rm", row).onclick = () => { delete boxImgs[face]; $(".bx-name", row).textContent = "drop image…"; boxOut.touch(); boxPreview(); };
 });
 $("#tab-box .panel").addEventListener("input", e => {
   const id = e.target.id || "";
@@ -399,9 +431,9 @@ $("#tab-box .panel").addEventListener("input", e => {
 $("#bx_go").onclick = guard(async () => {
   $("#bx_go").textContent = "Generating…"; $("#bx_go").disabled = true;
   try {
-    const r = await api("/api/box/generate", { ...boxParams(), pmin: num("bx_pmin"), pmax: num("bx_pmax"), e_feed: num("bx_ef"), spacing: num("bx_ls"), e_passes: num("bx_epa"),
-      power: num("bx_cp"), feed: num("bx_cf"), passes: num("bx_cpa") });
-    boxRes = r.files; boxSheets = r.sheets; showBox(); $("#bx_dl").disabled = $("#bx_send").disabled = false;
+    const r = await boxOut.run(() => api("/api/box/generate", { ...boxParams(), pmin: num("bx_pmin"), pmax: num("bx_pmax"), e_feed: num("bx_ef"), spacing: num("bx_ls"), e_passes: num("bx_epa"),
+      power: num("bx_cp"), feed: num("bx_cf"), passes: num("bx_cpa") }));
+    boxRes = r.files; boxSheets = r.sheets; showBox();
     toast(`Box generated: ${r.files.length} G-code file(s)`);
   } finally { $("#bx_go").textContent = "Generate G-code"; $("#bx_go").disabled = false; }
 });
@@ -411,9 +443,10 @@ setTimeout(boxPreview, 0);
 
 // ── 3D sliceform ────────────────────────────────────────────────────────────
 let slModel = null, slRes = null, slView = "3d", slSheet = 0, slViewer = null;
+const slOut = resultGuard("#tab-slice .panel", ["#sl_dl", "#sl_send"]);
 makeDrop($("#dz_slice"), guard(async files => {
   const f = files.find(f => /\.(stl|obj)$/i.test(f.name)); if (!f) return toast("Use an .stl or .obj file", true);
-  slModel = { name: f.name, data: await readDataURL(f) }; $("#sl_name").textContent = "Model: " + f.name;
+  slModel = { name: f.name, data: await readDataURL(f) }; $("#sl_name").textContent = "Model: " + f.name; slOut.touch();
 }));
 function showSlice() {
   if (!slRes) return;
@@ -432,11 +465,11 @@ $("#sl_go").onclick = guard(async () => {
   if (!slModel) return toast("Drop a 3D model first", true);
   $("#sl_go").textContent = "Generating…"; $("#sl_go").disabled = true;
   try {
-    const r = await api("/api/sliceform/generate", { name: slModel.name, data: slModel.data,
+    const r = await slOut.run(() => api("/api/sliceform/generate", { name: slModel.name, data: slModel.data,
       size: num("sl_size"), size_axis: $("#sl_axis").value, pitch: num("sl_pitch"), thickness: num("sl_th"), kerf: num("sl_kerf"),
       slot_adjust: num("sl_adj"), sheet_width: num("sl_sw"), sheet_height: num("sl_sh"), spacing: num("sl_gap"), fragile_action: $("#sl_frag").value,
-      e_power: num("sl_ep"), e_feed: num("sl_ef"), e_passes: num("sl_epa"), c_power: num("sl_cp"), c_feed: num("sl_cf"), c_passes: num("sl_cpa") });
-    slRes = r; $("#sl_dl").disabled = $("#sl_send").disabled = false; showSlice();
+      e_power: num("sl_ep"), e_feed: num("sl_ef"), e_passes: num("sl_epa"), c_power: num("sl_cp"), c_feed: num("sl_cf"), c_passes: num("sl_cpa") }));
+    slRes = r; showSlice();
     const mins = r.cut_length * num("sl_cpa") / num("sl_cf");
     chips($("#st_slice"), [["pieces", `${r.pieces.length} on ${r.sheet_count} sheet(s)`], ["slot", `${r.slot_width} mm drawn (${r.slot_after} after cut)`],
       ["cut", `~${Math.round(mins)} min`], ...r.warnings.map(w => ["⚠", w, "warn"])]);

@@ -137,6 +137,34 @@ class BoxTests(unittest.TestCase):
         r = {it["name"]: it["poly"] for it in boxes.build(100, 80, 60, 3, 0, 9, "open")["placed"]}
         self.assertAlmostEqual(r["front"].area, r["back"].area)
 
+    def test_box_warns_when_corners_lose_their_fingers(self):
+        from supercutter import boxes
+        warn = lambda finger, h=50, lid="flat": boxes.build(120, 90, h, 3, 0.15, finger, lid)["warnings"]
+        self.assertEqual(warn(9), [])
+        (w,) = warn(20)
+        self.assertIn("No fingers on the vertical corners", w)
+        self.assertIn("use 18.5 mm or less", w)
+        for lid in boxes.LIDS:                                   # the suggested value must really work
+            for h in range(20, 121, 5):
+                for text in warn(60, h, lid):
+                    self.assertEqual(warn(float(text.split("use ")[1].split()[0]), h, lid), [])
+
+    def test_box_warns_when_the_top_picture_has_no_lid(self):
+        import io
+        from PIL import Image
+        from supercutter import boxes
+        b = io.BytesIO(); Image.new("L", (20, 20)).save(b, "PNG")
+        warn = lambda lid, face: boxes.build(100, 80, 60, 3, 0.15, 9, lid, images={face: {"data": b.getvalue()}})["warnings"]
+        self.assertIn("picture on the top is ignored", warn("open", "top")[0])
+        self.assertEqual(warn("flat", "top") + warn("closed", "top") + warn("open", "front"), [])
+
+    def test_box_loose_lid_lies_on_top_of_the_walls(self):
+        from supercutter import boxes
+        for lid, height in (("open", 50), ("closed", 50), ("flat", 53)):
+            res = boxes.build(120, 90, 50, 3, 0.15, 9, lid)
+            self.assertEqual(res["outside"], (120, 90, height))
+            self.assertEqual(boxes.assembled_mesh(res)["bounds"][1], [120, 90, height])
+
     def test_box_gcode(self):
         from supercutter import boxes
         res = boxes.build(60, 50, 40, 3, 0.15, 8, "closed")

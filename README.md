@@ -65,7 +65,7 @@ The default power and speed values are only a starting point. Cut the slot test 
 
 ## Development
 
-Tests: `.venv/bin/python -m unittest tests.test_core`. Screenshots and videos: `python tools/make_media.py`.
+Tests: `.venv/bin/python -m unittest tests.test_core`, and `tests.test_gui` for the interface (needs Playwright). Screenshots and videos: `python tools/make_media.py`.
 
 ## License
 

@@ -257,7 +257,8 @@ def _box(d):
 
 def api_box_preview(d):
     res = _box(d)
-    return {"sheets": boxes.preview_svg(res), "warnings": res["warnings"], "mesh": boxes.assembled_mesh(res)}
+    return {"sheets": boxes.preview_svg(res), "warnings": res["warnings"], "mesh": boxes.assembled_mesh(res),
+            "outside": res["outside"], "lid_adds": res["dims"][3] if res["lid"] == "flat" else 0}
 
 
 def api_box_generate(d):

@@ -115,6 +115,14 @@ def build(W, D, H, thickness, kerf, finger, lid="open", faces=None, sheet_w=600.
     polys, rects = _panels(W, D, H, thickness, finger, lid)
     warnings = []
     images = images or {}
+    wall = H - thickness * (2 if lid == "closed" else 1)
+    if len(_segments(wall, finger)) < 3:
+        best = math.floor((wall / 2.5 - 1e-6) * 2) / 2          # three segments need wall / finger > 2.5
+        warnings.append("No fingers on the vertical corners: " + (
+            f"finger width {finger:g} mm is too large for this height, use {best:g} mm or less" if best >= 2
+            else "the box is too low"))
+    if "top" in images and "top" not in polys:
+        warnings.append("The picture on the top is ignored: an open box has no lid")
     items = []
     for name, poly in polys.items():
         minx, miny, _, _ = poly.bounds
@@ -156,7 +164,12 @@ def build(W, D, H, thickness, kerf, finger, lid="open", faces=None, sheet_w=600.
         row_h = max(row_h, h)
     sheets = sheet + 1
     return {"placed": items, "sheets": sheets, "warnings": warnings, "sheet_w": sheet_w, "sheet_h": sheet_h,
-            "dims": (W, D, H, thickness)}
+            "dims": (W, D, H, thickness), "outside": outside_size(W, D, H, thickness, lid), "lid": lid}
+
+
+def outside_size(W, D, H, thickness, lid):
+    """Real outside size: a loose lid lies on top of the walls, so it adds its own thickness."""
+    return (W, D, H + thickness if lid == "flat" else H)
 
 
 def _ring(coords):
@@ -246,6 +259,7 @@ def assembled_mesh(res: dict) -> dict:
     Every panel is mapped so that its local (u, v) reads correctly when seen from OUTSIDE the box.
     """
     W, D, H, t = res["dims"]
+    H = res["outside"][2]
     eps = 0.06
     # name: (u axis, v axis, w axis (extrusion), offset, local w of the outside face)
     frames = {"front": ([1, 0, 0], [0, 0, 1], [0, 1, 0], (0, 0, 0), -eps),

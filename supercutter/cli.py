@@ -126,8 +126,8 @@ def cmd_box(a, out, files):
     for n in range(res["sheets"]):
         _write(out, f"box_sheet_{n + 1}.nc", boxes.sheet_gcode(res, n, eng, cut), files)
         (out / f"box_layout_{n + 1}.svg").write_text(boxes.preview_svg(res, n), encoding="utf-8")
-    render_png(boxes.assembled_mesh(res), out / "box_3d.png", f"{a.width:g} x {a.depth:g} x {a.height:g} mm")
-    return {"sheets": res["sheets"], "panels": [it["name"] for it in res["placed"]], "warnings": res["warnings"]}
+    render_png(boxes.assembled_mesh(res), out / "box_3d.png", " x ".join(f"{v:g}" for v in res["outside"]) + " mm")
+    return {"sheets": res["sheets"], "outside_mm": res["outside"], "panels": [it["name"] for it in res["placed"]], "warnings": res["warnings"]}
 
 
 def cmd_sliceform(a, out, files):
