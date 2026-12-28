@@ -1,3 +1,5 @@
+<p align="center"><a href="https://www.youtube.com/@CybermageForge"><img src="docs/media/cybermage.png" width="200" alt="Cybermage"></a></p>
+
 # TheSuperCutter
 
 Laser cutting and engraving G-code, two ways with the same engine:
@@ -70,3 +72,5 @@ Tests: `.venv/bin/python -m unittest tests.test_core`, and `tests.test_gui` for 
 ## License
 
 [PolyForm Noncommercial 1.0.0](LICENSE): use, study, modify and share it for any **non-commercial** purpose. Commercial use needs written permission from the author. This is "source-available", not OSI "open source".
+
+The Cybermage name and logo are not covered by this license: all rights reserved.
