@@ -233,11 +233,11 @@ def api_sliceform(d):
     cut = dict(power=f(d, "c_power", 729, 0), feed=f(d, "c_feed", 110, 1), passes=i(d, "c_passes", 3, 1, 50))
     res = sliceform.run(raw, ext, params)
     p, pieces = res["report"]["params"], res["pieces"]
-    files = [result(sliceform.sheet_gcode(pieces, n, eng, cut), f"foglio_{n + 1}.nc")
+    files = [result(sliceform.sheet_gcode(pieces, n, eng, cut), f"sliceform_sheet_{n + 1}.nc")
              for n in range(res["report"]["sheet_count"])]
     test, tp = sliceform.slot_test_piece(p)
     test["sheet"] = 0
-    files.append(result(sliceform.sheet_gcode([test], 0, eng, cut), "prova_fessure.nc"))
+    files.append(result(sliceform.sheet_gcode([test], 0, eng, cut), "sliceform_slot_test.nc"))
     rep = res["report"]
     return {"files": files, "sheets": res["sheets"], "assembly": res["assembly"], "pieces_svg": res["pieces_svg"],
             "slot_test": res["slot_test"], "warnings": rep["warnings"], "pieces": rep["pieces"],
@@ -265,7 +265,7 @@ def api_box_generate(d):
     eng = dict(pmin=f(d, "pmin", 0), pmax=f(d, "pmax", 190), feed=f(d, "e_feed", 2200, 1), spacing=f(d, "spacing", 0.2, 0.02, 5),
                passes=i(d, "e_passes", 1, 1, 20))
     cut = dict(power=f(d, "power", 729, 0), feed=f(d, "feed", 110, 1), passes=i(d, "passes", 3, 1, 50))
-    files = [result(boxes.sheet_gcode(res, n, eng, cut), f"scatola_foglio_{n + 1}.nc") for n in range(res["sheets"])]
+    files = [result(boxes.sheet_gcode(res, n, eng, cut), f"box_sheet_{n + 1}.nc") for n in range(res["sheets"])]
     return {"files": files, "sheets": boxes.preview_svg(res), "warnings": res["warnings"]}
 
 

@@ -59,26 +59,26 @@ def check_params(params):
     """Fill in the defaults and reject unknown or invalid values."""
     unknown = set(params) - set(DEFAULTS)
     if unknown:
-        raise ValueError(f"Parametri sconosciuti: {', '.join(sorted(unknown))}")
+        raise ValueError(f"Unknown parameters: {', '.join(sorted(unknown))}")
     p = {**DEFAULTS, **params}
     for key, value in p.items():
         if key in _CHOICES:
             if value not in _CHOICES[key]:
-                raise ValueError(f"{key}: valori ammessi {', '.join(_CHOICES[key])}")
+                raise ValueError(f"{key}: allowed values are {', '.join(_CHOICES[key])}")
             continue
         if value is None and key in _OPTIONAL:
             continue
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-            raise ValueError(f"{key}: serve un numero")
+            raise ValueError(f"{key}: must be a number")
         if key != "slot_adjust" and (value < 0 or (value == 0 and key not in _MAY_BE_ZERO)):
-            raise ValueError(f"{key}: deve essere positivo")
+            raise ValueError(f"{key}: must be positive")
     for key in ("slices_x", "slices_y"):
         if p[key] is not None and p[key] != int(p[key]):
-            raise ValueError(f"{key}: serve un numero intero")
+            raise ValueError(f"{key}: must be a whole number")
     if slot_width(p) <= 0:
-        raise ValueError("Fessura di larghezza nulla: controlla thickness, kerf e slot_adjust")
+        raise ValueError("The slot has no width: check thickness, kerf and slot_adjust")
     if min(p["sheet_width"], p["sheet_height"]) <= 2 * p["sheet_margin"]:
-        raise ValueError("sheet_margin: non resta spazio utile sul foglio")
+        raise ValueError("sheet_margin: no usable space left on the sheet")
     return p
 
 
@@ -96,14 +96,14 @@ def load_mesh(data, file_type, p):
     """
     file_type = file_type.lower().lstrip(".")
     if file_type not in ("stl", "obj"):
-        raise ValueError("Formato non supportato: usa STL oppure OBJ")
+        raise ValueError("Unsupported format: use STL or OBJ")
     options = {"skip_materials": True} if file_type == "obj" else {}
     mesh = trimesh.load(io.BytesIO(data), file_type=file_type, force="mesh", **options)
     if len(getattr(mesh, "faces", ())) == 0:
-        raise ValueError("Il modello non contiene facce")
+        raise ValueError("The model has no faces")
     extents = mesh.extents
     if min(extents) <= 0:
-        raise ValueError("Il modello è piatto: serve un solido")
+        raise ValueError("The model is flat: a solid is needed")
     reference = max(extents) if p["size_axis"] == "max" else extents["xyz".index(p["size_axis"])]
     corner = mesh.bounds[0].copy()
     scale = p["size"] / reference if p["size"] else 1.0
@@ -119,7 +119,7 @@ def slice_positions(length, pitch, count):
     else:
         count, pitch = int(count), length / count
     if count > MAX_SLICES:
-        raise ValueError(f"Troppe fette ({count}): il massimo è {MAX_SLICES}")
+        raise ValueError(f"Too many slices ({count}): the maximum is {MAX_SLICES}")
     first = (length - (count - 1) * pitch) / 2
     return [first + i * pitch for i in range(count)]
 
@@ -240,11 +240,11 @@ def _thicken(region, thin, width):
 def _defect(polygon, has_joint, p):
     """Reason why a piece cannot be used, or None."""
     if polygon.area < p["min_area"]:
-        return "small", "troppo piccolo"
+        return "small", "too small"
     if not has_joint:
         return "loose", "nessun incastro lo tiene"
     if _necks(polygon, p["min_width"]):
-        return "fragile", f"più sottile di {p['min_width']:g} mm"
+        return "fragile", f"thinner than {p['min_width']:g} mm"
     return None
 
 
@@ -252,7 +252,7 @@ def build_pieces(mesh, p):
     """Slice, slot and filter. Returns (pieces, positions, discarded, warnings)."""
     warnings = []
     if not mesh.is_watertight:
-        warnings.append("Il modello non è chiuso (non watertight): controlla le sagome.")
+        warnings.append("The model is not closed (not watertight): check the outlines.")
     size = mesh.extents
     width = slot_width(p)
     positions = []
@@ -260,8 +260,8 @@ def build_pieces(mesh, p):
         pos = slice_positions(size[axis], p[f"pitch_{name}"] or p["pitch"], p[f"slices_{name}"])
         gap = pos[1] - pos[0] if len(pos) > 1 else size[axis]
         if gap < width + p["min_width"]:
-            raise ValueError(f"Fette {name.upper()} troppo fitte: passo {gap:.1f} mm, "
-                             f"minimo {width + p['min_width']:.1f} mm")
+            raise ValueError(f"{name.upper()} slices too close: pitch {gap:.1f} mm, "
+                             f"minimum {width + p['min_width']:.1f} mm")
         positions.append(pos)
 
     regions = {}
@@ -270,7 +270,7 @@ def build_pieces(mesh, p):
             region, closed = section(mesh, axis, position, p["simplify"])
             regions[axis, i] = region
             if not closed:
-                warnings.append(f"{'XY'[axis]}{i + 1}: contorno aperto nel modello, sagoma incompleta.")
+                warnings.append(f"{'XY'[axis]}{i + 1}: open contour in the model, incomplete outline.")
 
     # Thin parts of the model itself (legs, ears, muzzles), before the slots.
     thickened = {}
@@ -283,7 +283,7 @@ def build_pieces(mesh, p):
                 regions[axis, i] = _thicken(region, thin, p["min_width"])
                 thickened[axis, i] = 0
             elif thin:
-                warnings.append(f"{'XY'[axis]}{i + 1}: {len(thin)} parti più sottili di {p['min_width']:g} mm.")
+                warnings.append(f"{'XY'[axis]}{i + 1}: {len(thin)} parts thinner than {p['min_width']:g} mm.")
 
     # Discarding a piece removes its slots from the others, so repeat until stable.
     fragile_kept = {}
@@ -302,7 +302,7 @@ def build_pieces(mesh, p):
                 kind, reason = defect
                 name = f"{'XY'[axis]}{i + 1}"
                 if kind == "fragile" and p["fragile_action"] == "warn":
-                    fragile_kept[name] = f"{name}: pezzo fragile, {reason}."
+                    fragile_kept[name] = f"{name}: fragile piece, {reason}."
                     continue
                 if kind == "fragile" and p["fragile_action"] == "thicken" \
                         and thickened.get((axis, i), 0) < MAX_THICKENING:
@@ -327,12 +327,12 @@ def build_pieces(mesh, p):
             break
     for reason in sorted({d["reason"] for d in discarded}):
         hit = [d["slice"] for d in discarded if d["reason"] == reason]
-        warnings.append(f"Scartati {len(hit)} pezzi, {reason}: " +
+        warnings.append(f"Discarded pieces ({len(hit)}), {reason}: " +
                         ", ".join(f"{n} (x{hit.count(n)})" if hit.count(n) > 1 else n for n in dict.fromkeys(hit)) + ".")
     warnings.extend(fragile_kept.values())
     names = [f"{'XY'[axis]}{i + 1}" for axis, i in sorted(thickened) if not cut[axis, i].is_empty]
     if names:
-        warnings.append(f"Parti sottili ingrossate su: {', '.join(names)}.")
+        warnings.append(f"Thin parts thickened on: {', '.join(names)}.")
 
     pieces = []
     for (axis, i), region in cut.items():
@@ -343,18 +343,18 @@ def build_pieces(mesh, p):
                            "polygon": polygon,
                            "joints": _joints_of(polygon, axis, i, crossings, positions, width)})
     if not pieces:
-        raise ValueError("Nessun pezzo utilizzabile: aumenta size o riduci pitch, min_area, min_width.")
+        raise ValueError("No usable pieces: increase size or reduce pitch, min_area, min_width.")
 
     partial = [f"X{i + 1}/Y{j + 1}" for (i, j), (_, count) in crossings.items() if count > 1]
     if partial:
-        warnings.append("Vuoti in altezza, incastro su un solo tratto: " + ", ".join(partial) + ".")
+        warnings.append("Gaps along the height, joint on one stretch only: " + ", ".join(partial) + ".")
     teeth = [q["id"] for q in pieces if any(
         g.area > p["min_width"] ** 2 for g in _thin_parts(q["polygon"], p["min_width"]))]
     if teeth:
-        warnings.append(f"Denti sottili accanto alle fessure, maneggia con cura: {', '.join(teeth)}.")
+        warnings.append(f"Thin teeth next to the slots, handle with care: {', '.join(teeth)}.")
     loose = _unlocked(pieces)
     if loose:
-        warnings.append(f"Non bloccati dallo scheletro, da incollare o togliere: {', '.join(loose)}.")
+        warnings.append(f"Not locked by the skeleton, glue or remove: {', '.join(loose)}.")
     return pieces, positions, discarded, warnings
 
 
@@ -460,7 +460,7 @@ def nest(pieces, p):
     usable_h = p["sheet_height"] - 2 * p["sheet_margin"]
     cols, rows = int(usable_w / res) + 2 * pad + 1, int(usable_h / res) + 2 * pad + 1
     if cols * rows > 4_000_000:
-        raise ValueError("Foglio troppo grande per nest_resolution: aumenta nest_resolution")
+        raise ValueError("Sheet too large for nest_resolution: increase nest_resolution")
     sheets = []  # occupancy grids
 
     for piece in sorted(pieces, key=lambda q: -q["polygon"].area):
@@ -480,7 +480,7 @@ def nest(pieces, p):
             steps = int((usable_w - w) / res + 1e-9) + 1, int((usable_h - h) / res + 1e-9) + 1
             options.append((angle, x0, y0, h, mask, steps))
         if not options:
-            raise ValueError(f"Il pezzo {piece['id']} non entra nel foglio: riduci size o usa un foglio più grande")
+            raise ValueError(f"Piece {piece['id']} does not fit on the sheet: reduce size or use a larger sheet")
 
         best = None
         for number in range(len(sheets) + 1):
@@ -605,7 +605,7 @@ def assembly_svg(pieces, positions, size):
     # Plan: X slices are vertical lines, Y slices horizontal, y grows upwards.
     left, top = 70, 100
     plan_w, plan_h = size[0] * scale, size[1] * scale
-    text(left, 48, "Pianta (vista dall'alto)", 16, "start", weight="bold")
+    text(left, 48, "Plan (top view)", 16, "start", weight="bold")
     out.append(f'<rect x="{left}" y="{top}" width="{plan_w:.1f}" height="{plan_h:.1f}" fill="none" '
                'stroke="#bbb" stroke-dasharray="4 4"/>')
     named = {}
@@ -652,22 +652,22 @@ def assembly_svg(pieces, positions, size):
             if line.geom_type == "LineString":
                 points = " ".join("{:.1f},{:.1f}".format(*project(*to_3d(*c))) for c in line.coords)
                 out.append(f'<polyline points="{points}" fill="none" stroke="#333" stroke-width="0.8"/>')
-    text(origin_x, 48, "Montato", 16, "start", weight="bold")
+    text(origin_x, 48, "Assembled", 16, "start", weight="bold")
 
     width = max(760, origin_x + (size[0] + size[1]) * c30 * scale + 30)
     y = max(top + plan_h, base) + 45
     count = [sum(q["axis"] == a for q in pieces) for a in (0, 1)]
     ids = [", ".join(q["id"] for q in pieces if q["axis"] == a) for a in (0, 1)]
     for line in (
-        f"1. Metti in piedi i {count[0]} pezzi X con le fessure in alto, nell'ordine della pianta.",
-        f"2. Infila dall'alto i {count[1]} pezzi Y, con le fessure in basso.",
-        "3. Numeri dritti: gli X si leggono da destra (+X), gli Y dal basso della pianta (-Y).",
-        "4. Premi a fondo: i bordi devono finire a filo.",
+        f"1. Stand up the {count[0]} X pieces with the slots facing up, in the order of the plan.",
+        f"2. Slide in the {count[1]} Y pieces from above, with the slots facing down.",
+        "3. Numbers upright: X pieces read from the right (+X), Y pieces from the bottom of the plan (-Y).",
+        "4. Press all the way down: the edges must end up flush.",
     ):
         text(left, y, line, 14, "start")
         y += 22
     for label, names in zip("XY", ids):
-        words, row = names.split(" "), f"Pezzi {label}:"
+        words, row = names.split(" "), f"{label} pieces:"
         for word in words:
             if len(row) + len(word) > 95:
                 text(left, y, row, 12, "start", "#555")
@@ -689,7 +689,7 @@ def run(data, file_type, params):
     for piece in pieces:
         piece["label"] = place_label(piece["polygon"], piece["id"], p["label_height"])
         if piece["label"] is None:
-            warnings.append(f"{piece['id']}: il numero non ci sta, pezzo senza incisione.")
+            warnings.append(f"{piece['id']}: the number does not fit, piece left without a label.")
     sheet_count = nest(pieces, p)
     size = [float(v) for v in mesh.extents]
     report = {

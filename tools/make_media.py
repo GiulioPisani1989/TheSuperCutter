@@ -197,8 +197,9 @@ def demo_box(page):
     page.wait_for_timeout(1800)
     spin(page, "#bx_3d", 0.8)
     caption(page, "Real wood thickness, real finger joints")
-    zoom(page, "#bx_3d", -500)
-    page.wait_for_timeout(500)
+    zoom(page, "#bx_3d", -180)
+    page.wait_for_timeout(900)
+    zoom(page, "#bx_3d", 180)                 # back out: the bigger boxes below must stay in frame
     caption(page, "Change any size — the 3D updates live")
     for w, d, h in ((140, 90, 60), (140, 90, 90), (110, 110, 70)):
         fill(page, "#bx_w", w); fill(page, "#bx_d", d); fill(page, "#bx_h", h)
