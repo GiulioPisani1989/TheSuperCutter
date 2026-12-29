@@ -90,6 +90,7 @@ label.chk input{accent-color:var(--acc);width:16px;height:16px}
  .tab.on{display:flex;flex-direction:column;height:auto}
  .view{order:-1;position:sticky;top:calc(var(--top,0px) + 56px);z-index:4;height:44vh;padding:8px;gap:6px;background:var(--bg);border-bottom:1px solid var(--line)}
  .view .chips{flex-wrap:nowrap;overflow-x:auto;flex:none}.view .chip{white-space:nowrap}
+ .view .chip.warn{order:-1;flex:0 0 100%;white-space:normal}   /* a warning is never scrolled out of sight */
  .view .seg{margin:0}
  .panel{overflow:visible;border:0;padding:14px 14px 40px}
  input[type=number],input[type=text],select,textarea{font-size:16px}

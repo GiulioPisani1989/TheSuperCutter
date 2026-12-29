@@ -66,7 +66,7 @@ function load(i) {
   $("#stats").innerHTML = [
     ["size", `${(x1 - x0).toFixed(1)} × ${(y1 - y0).toFixed(1)} mm`], ["lines", model.lines.toLocaleString()],
     ["power", `S${Math.round(model.pMin)}–S${Math.round(model.pMax)}`], ["time", "≈ " + mins(tot)],
-    ...model.warnings.map(w => ["⚠", w])].map(([k, v]) => `<span class="chip">${k} <b>${v}</b></span>`).join("");
+    ...[...(files[cur].warnings || []), ...model.warnings].map(w => ["⚠", w, "warn"])].map(([k, v, cls]) => `<span class="chip ${cls || ""}">${k} <b>${v}</b></span>`).join("");
   $("#wait").hidden = true;
   view.resize(); view.fit([x0, y0, x1, y1]);
 }

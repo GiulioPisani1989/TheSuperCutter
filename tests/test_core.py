@@ -1,4 +1,4 @@
-import math, unittest
+import math, re, unittest
 from supercutter import gcode, shapes, layout, vectorize, engrave, minis
 
 def part(w, h):
@@ -37,6 +37,12 @@ class Core(unittest.TestCase):
         t = gcode.modify("G1 X1 F100 S10 (F5 S5)\n", 500, 2.0)
         self.assertIn("F500", t); self.assertIn("S20", t); self.assertIn("(F5 S5)", t)
 
+    def test_modify_never_exceeds_max_s(self):
+        t = gcode.modify("M3 S1000\nG1 X1 F65\nM3 S190 ( S5000 )\nG1 X2 F2200\n", power_mult=1.2, max_s=1000)
+        self.assertIn("M3 S1000\n", t); self.assertIn("M3 S228 ( S5000 )", t); self.assertIn("F65", t)
+        self.assertIn("S255", gcode.modify("M3 S900\n", max_s=255))
+        self.assertEqual(gcode.feeds_and_max_s("M3 S1000\nG1 X1 F65\nG1 X2 F2200 ( F9 S9999 )\nG1 X3 F65\n"), ([65, 2200], 1000))
+
     def test_nest_no_overlap(self):
         files = [{"name": "a", "text": part(40, 30), "qty": 4}, {"name": "b", "text": part(25, 70), "qty": 3}]
         r = layout.nest(files, 200, 120, margin=5, gap=3)
@@ -72,6 +78,22 @@ class Core(unittest.TestCase):
               '<path d="M0 0 Q 5 10 10 0"/></svg>'
         a = gcode.analyze(vectorize.svg_to_gcode(svg, 100))
         self.assertAlmostEqual(a["width"], 100, 0); self.assertTrue(a["cut_length"] > 100)
+
+    def test_svg_holes_before_their_outline(self):
+        ring = lambda x, y, s: f'<path d="M{x} {y} h{s} v{s} h-{s} Z"/>'
+        # outline, a frame inside it with its own hole, a hole far from the start, an open line; then a second piece
+        rings = [(1, 1, 60), (20, 20, 30), (30, 30, 8), (3, 50, 5), (70, 1, 25), (80, 10, 5)]
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">' + "".join(ring(*r) for r in rings) + '<path d="M55 5 L55 15"/></svg>'
+        for optimize in (True, False):
+            with self.subTest(optimize=optimize):
+                t = vectorize.svg_to_gcode(svg, 100, flip_y=False, optimize=optimize, passes=2)
+                first = [tuple(float(v) for v in m) for m in re.findall(r"G0 X(\S+) Y(\S+)", t)]
+                self.assertEqual(len(first), 14)
+                for cut in (first[:7], first[7:]):
+                    at = {r: cut.index(r[:2]) for r in rings}
+                    line = next(n for n, p in enumerate(cut) if p in ((55, 5), (55, 15)))
+                    a, b, c, d, e, g = (at[r] for r in rings)
+                    self.assertLess(c, b); self.assertLess(b, a); self.assertLess(d, a); self.assertLess(line, a); self.assertLess(g, e)
 
     def test_svg_nested_transforms(self):
         svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><rect width="99" height="99"/></defs>' \

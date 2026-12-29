@@ -167,7 +167,8 @@ def api_analyze(d):
     out = []
     for fl in d.get("files", []):
         a = gcode.analyze(fl["text"])
-        out.append({"name": fl["name"], **{k: a[k] for k in ("bbox", "width", "height", "cut_length",
+        feeds, max_s = gcode.feeds_and_max_s(fl["text"])
+        out.append({"name": fl["name"], "feeds": feeds, "max_s": max_s, **{k: a[k] for k in ("bbox", "width", "height", "cut_length",
                                                                "minutes", "lines", "warnings")},
                     "toolpath": gcode.toolpath(fl["text"], 40_000)})
     return {"files": out}
@@ -197,7 +198,8 @@ def api_nest(d):
 def api_modify(d):
     feed = f(d, "feed")
     mult = f(d, "power_mult", 1.0, 0)
-    return {"files": [{"name": fl["name"], "gcode": gcode.modify(fl["text"], feed, mult)}
+    max_s = f(d, "max_s", 1000, 1)
+    return {"files": [{"name": fl["name"], "gcode": gcode.modify(fl["text"], feed, mult, max_s)}
                       for fl in d.get("files", [])]}
 
 

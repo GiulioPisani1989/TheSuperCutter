@@ -309,8 +309,9 @@
     <section class="panel">
       <h2>Batch modify</h2>
       <div class="drop" id="dz_mod"><b>Drop .nc files</b> (any folders)<input type="file" multiple></div>
-      <div class="grid2"><label>Set feed F (blank = keep)<input id="t_f" type="number" value="2200"></label>
-      <label>Power multiplier<input id="t_m" type="number" value="1" step="0.05"></label></div>
+      <div class="grid3"><label>Set feed F<input id="t_f" type="number" min="1" value="" placeholder="keep"></label>
+      <label>Power multiplier<input id="t_m" type="number" min="0" value="1" step="0.05"></label>
+      <label>Max S<input id="t_smax" type="number" min="1" value="1000" title="GRBL: $30 (usually 1000). Power never goes above this value"></label></div>
       <div id="modList" class="list"></div>
       <div class="row"><button class="btn" id="t_go">Modify &amp; preview</button></div>
       <p class="muted">Comments are never touched. Files are returned as downloads — originals stay as they are.</p>

@@ -87,6 +87,7 @@ class Online(unittest.TestCase):
         for path in ("/api/layout/nest", "/api/layout/concat", "/api/gcode/analyze"):
             self.same(path, {"files": files})
         self.same("/api/gcode/modify", {"files": files, "feed": 300, "power_mult": 0.5})
+        self.same("/api/gcode/modify", {"files": files, "power_mult": 1.5, "max_s": 900})
 
     def test_box(self):
         self.same("/api/box/generate", {})
@@ -107,6 +108,7 @@ class Online(unittest.TestCase):
         web, local = self.image("logo.png")
         self.same("/api/vectorize/image", {"image_id": web}, {"image_id": local})
         self.same("/api/svg/gcode", {"files": [{"name": "a.svg", "text": SVG}]})
+        self.same("/api/svg/gcode", {"files": [{"name": "a.svg", "text": SVG}], "optimize": False})
 
     def test_sliceform(self):
         # Rounding can leave an extra point on a straight line, so this compares the cuts and not the text.

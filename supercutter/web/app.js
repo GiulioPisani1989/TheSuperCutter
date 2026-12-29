@@ -497,10 +497,23 @@ function renderMods() {
     renderMods(); showMod();
   };
 }
-function showMod() { const m = mods[modSel]; if (!m) return; views.tools.set(m.info.toolpath); statChips($("#st_tools"), m.info); }
+function modWarnings({ info }) {
+  const feed = num("t_f"), top = Math.round(info.max_s * (num("t_m") ?? 1)), max = num("t_smax") ?? 1000, out = [];
+  if (feed !== null && info.feeds.length > 1) out.push(`Set feed F ${feed} replaces ${info.feeds.length} speeds (${info.feeds.join(", ")}), cuts included. Leave it blank to keep them`);
+  if (top > max) out.push(`Power limited to S${max}: it would have reached S${top}`);
+  return out;
+}
+function modChips() {
+  const m = mods[modSel]; if (!m) return;
+  statChips($("#st_tools"), m.info, mods.flatMap(x => modWarnings(x).map(w => ["⚠", mods.length > 1 ? `${x.name}: ${w}` : w, "warn"])));
+}
+["#t_f", "#t_m", "#t_smax"].forEach(s => $(s).addEventListener("input", modChips));
+function showMod() { const m = mods[modSel]; if (!m) return; views.tools.set(m.info.toolpath); modChips(); }
 $("#t_go").onclick = () => {
   if (!mods.length) return toast("Add files first", true);
-  openViewer(api("/api/gcode/modify", { files: mods, feed: num("t_f"), power_mult: num("t_m") }).then(r => r.files));
+  const warnings = mods.map(modWarnings);
+  openViewer(api("/api/gcode/modify", { files: mods, feed: num("t_f"), power_mult: num("t_m"), max_s: num("t_smax") })
+    .then(r => r.files.map((f, i) => ({ ...f, warnings: warnings[i] }))));
 };
 
 // ── boot ────────────────────────────────────────────────────────────────────

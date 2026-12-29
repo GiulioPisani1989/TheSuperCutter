@@ -277,8 +277,20 @@ def prepare_for_merge(text: str) -> str:
     return "\n".join(kept) + "\n"
 
 
-def modify(text: str, feed: float | None = None, power_mult: float = 1.0) -> str:
-    """Set every F word and scale every S word, ignoring comments."""
+def feeds_and_max_s(text: str) -> tuple[list[float], float]:
+    """Every different F value in the file, and the highest S, ignoring comments."""
+    feeds, max_s = set(), 0.0
+    for line in text.splitlines():
+        for letter, v in split_line(line)[1]:
+            if letter == "F":
+                feeds.add(v)
+            elif letter == "S":
+                max_s = max(max_s, v)
+    return sorted(feeds), max_s
+
+
+def modify(text: str, feed: float | None = None, power_mult: float = 1.0, max_s: float | None = None) -> str:
+    """Set every F word and scale every S word up to max_s, ignoring comments."""
     out = []
     for line in text.splitlines():
         parts = SEGS.split(line)
@@ -287,8 +299,12 @@ def modify(text: str, feed: float | None = None, power_mult: float = 1.0) -> str
             L = m.group(1).upper()
             if L == "F" and feed is not None:
                 return f"F{fmt(feed)}"
-            if L == "S" and power_mult != 1.0:
-                return f"S{int(round(float(m.group(2)) * power_mult))}"
+            if L == "S":
+                s = float(m.group(2)) * power_mult
+                if max_s is not None and s > max_s:
+                    return f"S{fmt(max_s)}"
+                if power_mult != 1.0:
+                    return f"S{int(round(s))}"
             return m.group(0)
 
         for k in range(0, len(parts), 2):

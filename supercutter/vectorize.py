@@ -114,18 +114,60 @@ def svg_to_polylines(svg_text: str, bezier_points=30):
     return polylines, box
 
 
+def _inside(polylines):
+    """For each path, the paths drawn inside it. Only a closed path can hold others."""
+    arrs = [np.asarray(pl, dtype=np.float64) for pl in polylines]
+    lo, hi = np.array([a.min(0) for a in arrs]), np.array([a.max(0) for a in arrs])
+    closed = [len(a) > 3 and math.dist(a[0], a[-1]) < 0.01 for a in arrs]
+    area = np.array([abs(cv2.contourArea((a - a[0]).astype(np.float32))) if c else 0.0 for a, c in zip(arrs, closed)])
+    out = []
+    for i, a in enumerate(arrs):
+        if not closed[i]:
+            out.append([])
+            continue
+        ring = (a - a[0]).astype(np.float32)
+        near = np.flatnonzero((area < area[i]) & (lo >= lo[i] - 0.001).all(1) & (hi <= hi[i] + 0.001).all(1))
+        out.append([int(j) for j in near if all(
+            cv2.pointPolygonTest(ring, (float(x), float(y)), True) >= -0.001 for x, y in arrs[j] - a[0])])
+    return out
+
+
+def _holes_first(polylines):
+    """Keep the given order, but cut whatever is inside a path before the path itself."""
+    inside, done, out = _inside(polylines), set(), []
+    for i, pl in enumerate(polylines):
+        # smaller paths first: a hole may hold paths of its own
+        for j in sorted(inside[i], key=lambda j: (len(inside[j]), j)) + [i]:
+            if j not in done:
+                done.add(j)
+                out.append(polylines[j])
+    return out
+
+
 def _order(polylines):
-    """Greedy nearest-neighbour ordering (reversing paths when cheaper) to cut travel."""
-    left = list(polylines)
+    """Greedy nearest-neighbour ordering (reversing paths when cheaper) to cut travel.
+
+    A path waits until everything inside it is cut: a freed piece can move."""
+    inside = _inside(polylines)
+    waiting = [len(c) for c in inside]
+    outer = [[] for _ in polylines]
+    for i, c in enumerate(inside):
+        for j in c:
+            outer[j].append(i)
+    left = list(enumerate(polylines))
     out, cur = [], (0.0, 0.0)
     while left:
         best, bi, brev = None, 0, False
-        for i, pl in enumerate(left):
+        for i, (n, pl) in enumerate(left):
+            if waiting[n]:
+                continue
             for rev, pt in ((False, pl[0]), (True, pl[-1])):
                 d = (pt[0] - cur[0]) ** 2 + (pt[1] - cur[1]) ** 2
                 if best is None or d < best:
                     best, bi, brev = d, i, rev
-        pl = left.pop(bi)
+        n, pl = left.pop(bi)
+        for i in outer[n]:
+            waiting[i] -= 1
         if brev:
             pl = pl[::-1]
         out.append(pl)
@@ -158,8 +200,7 @@ def svg_to_gcode(svg_text: str, width_mm: float, height_mm: float | None = None,
                 pts.append(q)
         if len(pts) > 1:
             lines_.append(pts)
-    if optimize:
-        lines_ = _order(lines_)
+    lines_ = _order(lines_) if optimize else _holes_first(lines_)
 
     out = ["G21 ( mm )", "G90 ( absolute )",
            f"( SVG {fmt(width_mm)} x {fmt(vh * sy)} mm, {len(lines_)} paths )", "M5"]

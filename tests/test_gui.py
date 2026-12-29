@@ -113,6 +113,46 @@ class StaleGcode(unittest.TestCase):
         self.page.click("#l_clear")
         self.off("#l_dl", "#l_dlall")
 
+    def test_tools_warn_about_speeds_and_power(self):
+        self.page.click("button[data-tab=tools]")
+        self.assertEqual(self.page.input_value("#t_f"), "")
+        self.assertEqual(self.page.input_value("#t_smax"), "1000")
+        job = b"M3 S190\nG1 X10 Y0 F2200\nM3 S1000\nG1 X10 Y10 F65\nM5\n"
+        self.page.set_input_files("#dz_mod input", {"name": "tag.nc", "mimeType": "text/plain", "buffer": job})
+        self.page.wait_for_function("mods.length === 1")
+        chips = lambda: self.page.inner_text("#st_tools")
+
+        def result():
+            with self.page.expect_popup() as popup:
+                self.page.click("#t_go")
+            popup.value.wait_for_selector("#stats .chip")
+            text, code = popup.value.inner_text("#stats"), self.page.evaluate("__viewerFiles[0].gcode")
+            popup.value.close()
+            return text, code
+
+        self.assertNotIn("⚠", chips())
+        text, code = result()
+        self.assertNotIn("⚠", text)
+        self.assertEqual(code.encode(), job)
+
+        self.page.fill("#t_f", "2200")
+        self.assertIn("replaces 2 speeds (65, 2200)", chips())
+        self.assertIn("replaces 2 speeds (65, 2200)", result()[0])
+
+        self.page.fill("#t_f", "")
+        self.page.fill("#t_m", "1.2")
+        self.assertIn("Power limited to S1000: it would have reached S1200", chips())
+        text, code = result()
+        self.assertIn("Power limited to S1000", text)
+        self.assertIn("M3 S228", code); self.assertIn("M3 S1000", code); self.assertIn("F65", code)
+
+        self.page.set_viewport_size({"width": 390, "height": 844})     # on a phone the warning is in sight too
+        box = self.page.locator("#st_tools .warn").bounding_box()
+        self.assertGreaterEqual(box["x"], 0); self.assertLessEqual(box["x"] + box["width"], 390)
+
+        self.page.fill("#t_m", "0.9")
+        self.assertNotIn("⚠", chips())
+
 
 if __name__ == "__main__":
     unittest.main()
