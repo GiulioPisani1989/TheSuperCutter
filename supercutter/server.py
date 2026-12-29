@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import gzip
+import importlib
 import json
 import mimetypes
 import re
@@ -16,7 +17,20 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import boxes, engrave, gcode, layout, materials, minis, shapes, sliceform, vectorize
+from . import boxes, engrave, gcode, layout, materials, shapes
+
+
+class _Lazy:
+    """Module imported at first use: cv2, trimesh and svgpathtools are heavy, and big downloads online."""
+
+    def __init__(self, name):
+        self._name = name
+
+    def __getattr__(self, attr):
+        return getattr(importlib.import_module(f"{__package__}.{self._name}"), attr)
+
+
+minis, sliceform, vectorize = _Lazy("minis"), _Lazy("sliceform"), _Lazy("vectorize")
 
 WEB = Path(__file__).parent / "web"
 MAX_BODY = 400 * 1024 * 1024

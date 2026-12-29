@@ -15,6 +15,7 @@ function toast(msg, err) {
   $("#toast").append(d); setTimeout(() => d.remove(), err ? 7000 : 3200);
 }
 async function api(path, body, tries = 0) {
+  if (window.scOnline) return window.scOnline(path, body);   // web version: same functions, run in the browser
   let r;
   try { r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
   catch (e) { if (tries < 2) return api(path, body, tries + 1); throw new Error("Cannot reach the TheSuperCutter server. Is it still running?"); }
@@ -595,6 +596,7 @@ makeMatCard($("#mat_minis_c"), { action: "Cut", fixed: true, apply: ({ S, feed, 
 makeMatCard($("#mat_svg"), { action: "Cut", apply: ({ S, feed, passes }) => { setVal("g_p", S); setVal("g_f", feed); setVal("g_pa", passes); } });
 (async function loadMaterials(tries = 0) {
   try {
+    if (window.scOnline) { matCards.forEach(c => { c.host.hidden = true; }); return; }   // no MaterialDB.csv online
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 4000);   // a stalled socket must not block the UI
     const r = await fetch("/api/materials", { signal: ctl.signal }); clearTimeout(t);
     const rows = await r.json();

@@ -18,6 +18,7 @@
  .vw .view{padding:0}.hud{position:absolute;left:14px;bottom:12px}
  .dual{position:relative;height:26px}.dual input{position:absolute;left:0;width:100%;pointer-events:none;background:none;margin:0}
  .dual input::-webkit-slider-thumb{pointer-events:auto}.dual input::-moz-range-thumb{pointer-events:auto}
+ @media(max-width:760px){body{overflow:auto}.vw{display:block;height:auto}.vw .view{height:55vh;top:0}.vw{display:flex;flex-direction:column}}
 </style>
 </head>
 <body>
@@ -39,7 +40,7 @@
     <label>Progress <output id="prog">100 %</output><input id="progress" type="range" min="0" max="1000" value="1000"></label>
     <label class="chk"><input id="glow" type="checkbox" checked> Glow</label>
     <div class="chips" id="stats" style="margin-top:10px"></div>
-    <p class="muted">Wheel = zoom · drag = pan · double-click = fit</p>
+    <p class="muted">Wheel or pinch = zoom · drag = pan · double-click = fit</p>
   </aside>
   <section class="view"><div class="muted hud" id="hud"></div><canvas id="cv"></canvas>
     <div id="wait" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mut)">Loading…</div></section>

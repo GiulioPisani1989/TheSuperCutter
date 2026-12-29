@@ -69,6 +69,8 @@ The default power and speed values are only a starting point. Cut the slot test 
 
 Tests: `.venv/bin/python -m unittest tests.test_core`, and `tests.test_gui` for the interface (needs Playwright). Screenshots and videos: `python tools/make_media.py`.
 
+Web version: `python tools/build_site.py` puts in `site/` a static page that runs the same Python code in the browser with [Pyodide](https://pyodide.org). `tests.test_online` checks that its G-code matches the local one.
+
 ## License
 
 [PolyForm Noncommercial 1.0.0](LICENSE): use, study, modify and share it for any **non-commercial** purpose. Commercial use needs written permission from the author. This is "source-available", not OSI "open source".

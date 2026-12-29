@@ -11,20 +11,34 @@ class View {
       const [wx, wy] = this.s2w(mx, my), k = e.deltaY < 0 ? 1.15 : 1 / 1.15;
       this.s *= k; this.ox = mx - wx * this.s; this.oy = (this.H - my) - wy * this.s; this.render();
     }, { passive: false });
-    let drag = null;
-    cv.addEventListener("mousedown", e => { drag = { x: e.clientX, y: e.clientY, ox: this.ox, oy: this.oy, moved: false }; });
-    window.addEventListener("mousemove", e => {
-      if (!drag) return;
-      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    // one finger or the mouse pans, two fingers zoom
+    cv.style.touchAction = "none";
+    const pts = new Map(); let drag = null, pinch = null;
+    const local = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    const spread = () => { const [a, b] = pts.values(); return { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 }; };
+    const restart = moved => {
+      const [p] = pts.values(); drag = p ? { x: p[0], y: p[1], ox: this.ox, oy: this.oy, moved } : null;
+      pinch = pts.size > 1 ? spread() : null;
+    };
+    cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, local(e)); restart(pts.size > 1); });
+    cv.addEventListener("pointermove", e => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, local(e));
+      if (pts.size > 1) {
+        const now = spread(), [wx, wy] = this.s2w(pinch.mx, pinch.my);
+        this.s *= now.d / pinch.d; this.ox = now.mx - wx * this.s; this.oy = (this.H - now.my) - wy * this.s;
+        pinch = now; return this.render();
+      }
+      const [x, y] = pts.get(e.pointerId), dx = x - drag.x, dy = y - drag.y;
       if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
       if (drag.moved) { this.ox = drag.ox + dx; this.oy = drag.oy - dy; this.render(); }
     });
-    window.addEventListener("mouseup", e => {
-      if (drag && !drag.moved && this.onClick && e.target === cv) {
-        const r = cv.getBoundingClientRect(); this.onClick(...this.s2w(e.clientX - r.left, e.clientY - r.top));
-      }
-      drag = null;
-    });
+    const end = e => {
+      if (!pts.delete(e.pointerId)) return;
+      if (e.type === "pointerup" && !pts.size && !drag.moved && this.onClick) this.onClick(...this.s2w(...local(e)));
+      restart(true);
+    };
+    cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
     cv.addEventListener("dblclick", () => this.fit());
   }
   resize() {

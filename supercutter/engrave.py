@@ -6,7 +6,6 @@ import io
 
 import numpy as np
 from PIL import Image, ImageEnhance, ImageOps
-from scipy.ndimage import gaussian_filter, map_coordinates
 
 from .gcode import fmt
 
@@ -91,6 +90,7 @@ def generate(gray: np.ndarray, *, dpi=300, passes=1, direction="horizontal",
              x_offset=0.0, y_offset=0.0, feed=2200, pmin=0, pmax=190,
              spacing=0.2, inverted=False, subsample=1, bidirectional=True,
              threshold_frac=0.125) -> str:
+    from scipy.ndimage import gaussian_filter, map_coordinates    # heavy: loaded only when engraving
     smooth = gaussian_filter(gray.astype(np.float32), sigma=1)
     h_px, w_px = smooth.shape
     mm = 25.4 / dpi
