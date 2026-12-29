@@ -2,8 +2,11 @@
 
 # TheSuperCutter
 
-Laser cutting and engraving G-code, two ways with the same engine:
+**[Use it online](https://giuliopisani1989.github.io/TheSuperCutter/)**, also from a phone: nothing to install, your files stay on your device.
 
+Laser cutting and engraving G-code, three ways with the same engine:
+
+- **Web version**: the link above. Everything runs in your browser.
 - **Graphical interface** that runs on your computer, in the browser. Nothing is uploaded.
 - **Claude skill**: ask Claude Code for "a 100x80x60 box with my logo on the front" and get G-code plus previews.
 
